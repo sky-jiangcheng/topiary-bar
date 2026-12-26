@@ -287,36 +287,18 @@ extension View {
     }
 }
 
-// MARK: - Liquid Glass (macOS 26+)
+// MARK: - View modifiers
 
-/// The macOS 26+ design language ("Liquid Glass") shipped as new SwiftUI
-/// material. The deployment target is still macOS 14, so every glass surface
-/// is behind an availability check and older systems keep the painted
-/// treatment — the app must not look like two different products.
 extension View {
-    /// Draws the system glass material behind this view on macOS 26+, and
-    /// leaves the view untouched on older systems.
+    /// No-op placeholder kept for call sites; all surfaces use the painted
+    /// fill so the app compiles and looks consistent on every macOS version
+    /// from 14 up.
     @ViewBuilder
     func liquidGlass(cornerRadius: CGFloat) -> some View {
-        if #available(macOS 26.0, *) {
-            self.applyLiquidGlass(cornerRadius: cornerRadius)
-        } else {
-            self
-        }
+        self
     }
 
-    @available(macOS 26.0, *)
-    @ViewBuilder
-    private func applyLiquidGlass(cornerRadius: CGFloat) -> some View {
-        glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
-    }
-
-    /// A card surface: the system glass material on macOS 26+, the painted
-    /// fill on older systems.
-    ///
-    /// The glass is drawn *behind* the content, so the painted fill has to go
-    /// away with it — otherwise the material would be covered and the card
-    /// would look exactly like it did before.
+    /// A card surface: painted fill with border stroke on all macOS versions.
     @ViewBuilder
     func cardSurface(
         cornerRadius: CGFloat,
@@ -324,36 +306,14 @@ extension View {
         border: Color,
         lineWidth: CGFloat = 1
     ) -> some View {
-        if #available(macOS 26.0, *) {
-            self.applyCardSurface(
-                cornerRadius: cornerRadius,
-                border: border,
-                lineWidth: lineWidth
-            )
-        } else {
-            background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(fill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(border, lineWidth: lineWidth)
-            )
-        }
-    }
-
-    @available(macOS 26.0, *)
-    @ViewBuilder
-    private func applyCardSurface(
-        cornerRadius: CGFloat,
-        border: Color,
-        lineWidth: CGFloat = 1
-    ) -> some View {
-        glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(border, lineWidth: lineWidth)
-            )
+        background(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(fill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(border, lineWidth: lineWidth)
+        )
     }
 }
 
@@ -364,12 +324,9 @@ extension View {
 /// Every action in the app — detail pane, footers, list rows, the notice —
 /// goes through this one style, so a row of buttons lines up by construction
 /// instead of by coincidence. Only the colour treatment differs between the
-/// variants; the geometry comes from `Theme.Control`.
-///
-/// On macOS 26+ the body is the system Liquid Glass material, applied
-/// *inside* our geometry (the system button styles bring their own metrics,
-/// which is what used to make the two surfaces disagree). Older systems get
-/// the painted fill.
+/// variants; the geometry comes from `Theme.Control`. All surfaces use the
+/// painted fill so the app compiles and looks consistent on every macOS
+/// version from 14 up.
 struct ActionButtonStyle: ButtonStyle {
     enum Variant {
         /// The one action a surface leads with.
@@ -422,31 +379,14 @@ struct ActionButtonStyle: ButtonStyle {
                 .frame(maxWidth: fullWidth ? .infinity : nil)
                 .frame(height: height)
 
-            Group {
-                if #available(macOS 26.0, *) {
-                    glassBody(base: base)
-                } else {
-                    base
-                        .background { fillShape }
-                        .overlay { borderShape }
-                }
-            }
+            base
+                .background { fillShape }
+                .overlay { borderShape }
             .scaleEffect(configuration.isPressed ? 0.97 : (isHovered ? 1.01 : 1.0))
             .animation(.easeInOut(duration: 0.12), value: isHovered)
             .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
             .onHover { isHovered = $0 }
             .pointingHandCursor()
-        }
-
-        @available(macOS 26.0, *)
-        @ViewBuilder
-        private func glassBody(base: some View) -> some View {
-            let material: Glass = variant == .primary
-                ? .regular.tint(Color.accentColor)
-                : .regular
-            base
-                .glassEffect(material, in: .rect(cornerRadius: radius))
-                .overlay { borderShape }
         }
 
         // MARK: metrics
