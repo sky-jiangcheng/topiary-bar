@@ -299,10 +299,16 @@ extension View {
     @ViewBuilder
     func liquidGlass(cornerRadius: CGFloat) -> some View {
         if #available(macOS 26.0, *) {
-            glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            self.applyLiquidGlass(cornerRadius: cornerRadius)
         } else {
             self
         }
+    }
+
+    @available(macOS 26.0, *)
+    @ViewBuilder
+    private func applyLiquidGlass(cornerRadius: CGFloat) -> some View {
+        glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
     }
 
     /// A card surface: the system glass material on macOS 26+, the painted
@@ -319,11 +325,11 @@ extension View {
         lineWidth: CGFloat = 1
     ) -> some View {
         if #available(macOS 26.0, *) {
-            glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(border, lineWidth: lineWidth)
-                )
+            self.applyCardSurface(
+                cornerRadius: cornerRadius,
+                border: border,
+                lineWidth: lineWidth
+            )
         } else {
             background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -334,6 +340,20 @@ extension View {
                     .strokeBorder(border, lineWidth: lineWidth)
             )
         }
+    }
+
+    @available(macOS 26.0, *)
+    @ViewBuilder
+    private func applyCardSurface(
+        cornerRadius: CGFloat,
+        border: Color,
+        lineWidth: CGFloat = 1
+    ) -> some View {
+        glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(border, lineWidth: lineWidth)
+            )
     }
 }
 
@@ -404,14 +424,7 @@ struct ActionButtonStyle: ButtonStyle {
 
             Group {
                 if #available(macOS 26.0, *) {
-                    // The material is chosen here, inside the availability
-                    // branch: `Glass` itself only exists on macOS 26+.
-                    let material: Glass = variant == .primary
-                        ? .regular.tint(Color.accentColor)
-                        : .regular
-                    base
-                        .glassEffect(material, in: .rect(cornerRadius: radius))
-                        .overlay { borderShape }
+                    glassBody(base: base)
                 } else {
                     base
                         .background { fillShape }
@@ -423,6 +436,17 @@ struct ActionButtonStyle: ButtonStyle {
             .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
             .onHover { isHovered = $0 }
             .pointingHandCursor()
+        }
+
+        @available(macOS 26.0, *)
+        @ViewBuilder
+        private func glassBody(base: some View) -> some View {
+            let material: Glass = variant == .primary
+                ? .regular.tint(Color.accentColor)
+                : .regular
+            base
+                .glassEffect(material, in: .rect(cornerRadius: radius))
+                .overlay { borderShape }
         }
 
         // MARK: metrics
