@@ -108,9 +108,11 @@ struct L10nTable {
     var unpinFromMenuBar: String
     var statusbarActivateHint: String
     // Menu bar occlusion (notch / overflow)
-    var notchWarningTitle: String
-    var notchWarningMainBody: String
-    var notchWarningPinnedBody: String
+    var occlusionTitle: String
+    var occlusionMainBody: String
+    var occlusionPinnedBody: String
+    var occlusionFreeSpace: String
+    var occlusionFreeSpaceHelp: String
     // Popover overview
     var memoryUsage: String
     var popoverClose: String
@@ -179,9 +181,11 @@ enum L10n {
         pinToMenuBar: "Pin to Menu Bar",
         unpinFromMenuBar: "Unpin from Menu Bar",
         statusbarActivateHint: "This app has no Dock icon. “Open” re-launches it to the front.",
-        notchWarningTitle: "Menu Bar Space Is Full",
-        notchWarningMainBody: "Topiary's menu bar icon is hidden behind the notch — the menu bar ran out of room. Quit or remove some menu bar apps to free space; the icon comes back automatically.",
-        notchWarningPinnedBody: "%d pinned app icons are hidden behind the notch or an overcrowded menu bar. Quit or remove some menu bar apps to bring them back.",
+        occlusionTitle: "The menu bar is full",
+        occlusionMainBody: "Topiary's icon is hidden because the menu bar ran out of room. Quit or remove a few menu bar apps and the icon comes back on its own.",
+        occlusionPinnedBody: "%d resident icons are hidden behind the notch or a crowded menu bar. Quit or remove a few menu bar apps and they come back.",
+        occlusionFreeSpace: "Free Up Space",
+        occlusionFreeSpaceHelp: "Removes the resident icons Topiary keeps in the menu bar",
         memoryUsage: "Memory Usage",
         popoverClose: "Close",
         hotKeyTitle: "Global Hotkey",
@@ -244,9 +248,11 @@ enum L10n {
         pinToMenuBar: "常驻菜单栏",
         unpinFromMenuBar: "取消常驻",
         statusbarActivateHint: "此应用没有程序坞图标，「打开」会重新唤起它的窗口。",
-        notchWarningTitle: "菜单栏空间不足",
-        notchWarningMainBody: "Topiary 的菜单栏图标被刘海遮挡（菜单栏已满）。退出或移除部分菜单栏应用腾出空间后，图标会自动恢复显示。",
-        notchWarningPinnedBody: "有 %d 个常驻应用图标被刘海或拥挤的菜单栏遮挡。退出或移除部分菜单栏应用即可恢复显示。",
+        occlusionTitle: "菜单栏已经满了",
+        occlusionMainBody: "菜单栏没有空间了，Topiary 的图标被藏了起来。退出或移除几个菜单栏应用，图标就会自己回来。",
+        occlusionPinnedBody: "有 %d 个常驻图标被刘海或拥挤的菜单栏藏了起来。退出或移除几个菜单栏应用，它们就会回来。",
+        occlusionFreeSpace: "收回常驻图标腾出空间",
+        occlusionFreeSpaceHelp: "移除 Topiary 放在菜单栏里的常驻图标",
         memoryUsage: "内存占用",
         popoverClose: "关闭",
         hotKeyTitle: "全局快捷键",
@@ -309,9 +315,11 @@ enum L10n {
         pinToMenuBar: "メニューバーに常駐",
         unpinFromMenuBar: "常駐を解除",
         statusbarActivateHint: "このアプリにはドックアイコンがありません。「開く」で前面に再表示します。",
-        notchWarningTitle: "メニューバーに空きがありません",
-        notchWarningMainBody: "メニューバーが満杯で、Topiary のアイコンがノッチの裏に隠れています。メニューバーアプリをいくつか終了すると、アイコンは自動的に戻ります。",
-        notchWarningPinnedBody: "%d 個のピン留めアイコンがノッチや混雑したメニューバーに隠れています。メニューバーアプリを終了すると表示されます。",
+        occlusionTitle: "メニューバーが満杯です",
+        occlusionMainBody: "メニューバーの空きがなく、Topiary のアイコンが隠れています。几家かのメニューバーアプリを終了すると、アイコンは自動で戻ります。",
+        occlusionPinnedBody: "%d 個の常駐アイコンがノッチや混雑したメニューバーに隠れています。几家かのアプリが終了すると戻ります。",
+        occlusionFreeSpace: "常駐アイコンを片付けて空きを作る",
+        occlusionFreeSpaceHelp: "Topiary がメニューバーに置いた常駐アイコンを外します",
         memoryUsage: "メモリ使用率",
         popoverClose: "閉じる",
         hotKeyTitle: "グローバルショートカット",
@@ -374,9 +382,11 @@ enum L10n {
         pinToMenuBar: "In die Menüleiste pinnen",
         unpinFromMenuBar: "Nicht mehr pinnen",
         statusbarActivateHint: "Diese App hat kein Dock-Symbol. „Öffnen“ holt sie erneut nach vorn.",
-        notchWarningTitle: "Menüleiste ist voll",
-        notchWarningMainBody: "Das Topiary-Symbol wird vom Notch verdeckt — die Menüleiste ist voll. Beende oder entferne einige Menüleisten-Apps; das Symbol erscheint automatisch wieder.",
-        notchWarningPinnedBody: "%d angepinnte Symbole sind hinter dem Notch bzw. einer überfüllten Menüleiste verborgen. Beende oder entferne einige Menüleisten-Apps, um sie wieder anzuzeigen.",
+        occlusionTitle: "Die Menüleiste ist voll",
+        occlusionMainBody: "Die Menüleiste hat keinen Platz mehr, deshalb ist das Topiary-Symbol verborgen. Beende einige Menüleisten-Apps — das Symbol erscheint dann von selbst wieder.",
+        occlusionPinnedBody: "%d angepinnte Symbole sind hinter dem Notch oder der überfüllten Menüleiste verborgen. Beende einige Menüleisten-Apps, dann erscheinen sie wieder.",
+        occlusionFreeSpace: "Platz freimachen",
+        occlusionFreeSpaceHelp: "Entfernt die Symbole, die Topiary selbst in der Menüleiste abgelegt hat",
         memoryUsage: "Speichernutzung",
         popoverClose: "Schließen",
         hotKeyTitle: "Globaler Kurzbefehl",
@@ -439,9 +449,11 @@ enum L10n {
         pinToMenuBar: "Fijar a la barra de menú",
         unpinFromMenuBar: "Dejar de fijar",
         statusbarActivateHint: "Esta app no tiene icono en el Dock. «Abrir» la trae de nuevo al frente.",
-        notchWarningTitle: "La barra de menús está llena",
-        notchWarningMainBody: "El icono de Topiary está oculto tras el notch: la barra de menús se quedó sin espacio. Sal o elimina algunas apps de la barra de menús; el icono volverá a aparecer.",
-        notchWarningPinnedBody: "%d iconos fijados están ocultos tras el notch o en una barra de menús saturada. Sal o elimina algunas apps de la barra de menús para recuperarlos.",
+        occlusionTitle: "La barra de menús está llena",
+        occlusionMainBody: "La barra de menús se quedó sin espacio y el icono de Topiary quedó oculto. Sal o elimina algunas apps de la barra y el icono vuelve solo.",
+        occlusionPinnedBody: "%d iconos fijados están ocultos tras el notch o en una barra de menús saturada. Sal o elimina algunas apps y volverán.",
+        occlusionFreeSpace: "Liberar espacio",
+        occlusionFreeSpaceHelp: "Quita los iconos que Topiary mantiene en la barra de menús",
         memoryUsage: "Uso de memoria",
         popoverClose: "Cerrar",
         hotKeyTitle: "Atajo global",

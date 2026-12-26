@@ -166,6 +166,15 @@ final class StatusBarManager: NSObject {
 
         popover.contentViewController = NSViewController()
         popover.contentViewController?.view = hostingView
+        // macOS 26+ draws the popover's own Liquid Glass material behind the
+        // content. Our content paints its own backgrounds, so the panel has
+        // to be transparent for that material to show through — otherwise the
+        // app looks like a flat grey rectangle next to every other menu bar
+        // panel on the system.
+        if #available(macOS 26.0, *) {
+            hostingView.wantsLayer = true
+            hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        }
         // A transient popover also closes itself (outside click, Escape, focus
         // loss) without going through `closePopover`, so the delegate is what
         // reliably stops the memory poller.

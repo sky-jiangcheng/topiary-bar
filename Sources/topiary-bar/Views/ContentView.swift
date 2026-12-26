@@ -248,15 +248,6 @@ private struct OverviewView: View {
         return settings.pinnedAppIDs.compactMap { byID[$0] }
     }
 
-    /// Main icon occluded and pinned icons occluded read differently; the
-    /// pinned variant carries the count.
-    private var occlusionBody: String {
-        if visibilityMonitor.isMainItemHidden {
-            return l10n.notchWarningMainBody
-        }
-        return String(format: l10n.notchWarningPinnedBody, visibilityMonitor.hiddenPinnedIDs.count)
-    }
-
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
@@ -296,25 +287,11 @@ private struct OverviewView: View {
             }
 
             if visibilityMonitor.hasOcclusion {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(l10n.notchWarningTitle, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Theme.Color.warning)
-                    Text(occlusionBody)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(Theme.Spacing.md)
-                .frame(maxWidth: 420, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control)
-                        .fill(Theme.Color.warning.opacity(0.12))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Theme.Radius.control)
-                                .stroke(Theme.Color.warning.opacity(0.35), lineWidth: 1)
-                        )
+                OcclusionNotice(
+                    isMainItemHidden: visibilityMonitor.isMainItemHidden,
+                    hiddenPinnedCount: visibilityMonitor.hiddenPinnedIDs.count
                 )
+                .frame(maxWidth: 420, alignment: .leading)
             }
 
             if !pinnedItems.isEmpty {
@@ -360,7 +337,7 @@ private struct OverviewView: View {
                         } label: {
                             Label(l10n.quit, systemImage: "xmark")
                         }
-                        .buttonStyle(MicroActionButtonStyle(variant: .warning))
+                        .buttonStyle(ActionButtonStyle(variant: .destructive, size: .compact))
                         .confirmationDialog(
                             String(format: l10n.quitConfirmTitle, item.processName),
                             isPresented: Binding(
@@ -386,7 +363,7 @@ private struct OverviewView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 10, weight: .bold))
                     }
-                    .buttonStyle(HoverIconButtonStyle(size: 22, isDestructive: true))
+                    .buttonStyle(HoverIconButtonStyle(size: Theme.Control.iconButtonSize, isDestructive: true))
                     .help(l10n.removeFromPanel)
                     .accessibilityLabel(l10n.removeFromPanel)
                 }
@@ -400,13 +377,10 @@ private struct OverviewView: View {
             }
         }
         .frame(maxWidth: 360)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .fill(Color.primary.opacity(0.03))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+        .cardSurface(
+            cornerRadius: Theme.Radius.control,
+            fill: Color.primary.opacity(0.03),
+            border: Color.primary.opacity(0.06)
         )
     }
 }
@@ -505,7 +479,7 @@ private struct AppDetailView: View {
                 } label: {
                     Label(l10n.open, systemImage: "arrow.up.forward.app")
                 }
-                .buttonStyle(ModernProminentButtonStyle())
+                .buttonStyle(ActionButtonStyle(variant: .primary))
             }
 
             // Residency only makes sense for menu-bar (accessory) apps: Dock
@@ -519,7 +493,10 @@ private struct AppDetailView: View {
                         systemImage: settings.isPinned(item.id) ? "pin.slash.fill" : "pin.fill"
                     )
                 }
-                .buttonStyle(ModernSecondaryButtonStyle(isHighlighted: settings.isPinned(item.id)))
+                .buttonStyle(ActionButtonStyle(
+                    variant: .secondary,
+                    isHighlighted: settings.isPinned(item.id)
+                ))
             }
 
 #if !MAC_APP_STORE
@@ -529,7 +506,7 @@ private struct AppDetailView: View {
                 } label: {
                     Label(l10n.quit, systemImage: "xmark.circle")
                 }
-                .buttonStyle(ModernWarningButtonStyle())
+                .buttonStyle(ActionButtonStyle(variant: .destructive))
                 .confirmationDialog(
                     String(format: l10n.quitConfirmTitle, item.processName),
                     isPresented: $showQuitConfirm,

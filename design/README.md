@@ -6,14 +6,21 @@
 ```
 design/
 ├── icon/
-│   ├── README.md              图标决策日志（v1 照片 → v2 → v3 → v4）+ 复现命令
+│   ├── README.md              图标决策日志（v1 照片 → v2 → v3 → v4 → v7）+ 复现命令
 │   ├── source/                每一个候选的 1024 母版（含未入选者、含小尺寸简化档）
 │   ├── contact-sheet.png      候选横向对比（light/dark × 128/64/32/16）
 │   └── review-small-sizes.png 像素级评审：16/32 原尺寸 + 6× 放大 + 白/黑底剪影
+├── occlusion/
+│   ├── README.md              启动误报「菜单栏空间不足」的排查与决策日志
+│   ├── probes/                探针源码：把菜单栏塞满，看系统怎么对待挤不下的项
+│   └── logs/                  探针原始输出（各状态项窗口 frame 的逐帧记录）
 ├── quit-confirmation/
 │   ├── README.md              退出确认框"点不动"的排查与决策日志（v1.28.2）
 │   ├── probes/                探针源码：窗口状态 dump / hover 门控对照 / 跨进程取证
 │   └── logs/                  各模式原始输出，含两条被否掉的误判的证据
+├── ui/
+│   ├── README.md              按钮几何统一的决策日志（弹窗与主面板对齐）
+│   └── measure_buttons.py     按钮像素几何测量脚本（连通域分析，输出应用点）
 └── reviews/
     └── 2026-10-27-ui-critique.md   本轮 UI 重做的输入（外部评审报告，原样保留）
 ```
@@ -22,6 +29,22 @@ design/
 
 见 [`icon/README.md`](icon/README.md)。一句话：SSOT 是 `tools/generate_app_icon.py`，
 PNG 全是派生物；改图标改代码，然后 `--measure` / `--review` 复核，不要手 P 图。
+
+## 菜单栏遮挡判定（v1.31.0）
+
+见 [`occlusion/README.md`](occlusion/README.md)。一句话：启动瞬间状态项的
+窗口还没被 AppKit 摆好（`h=0`），老判定把"还没布局"读成"被挤掉"，于是每次
+启动都报「菜单栏空间不足」并把窗口拽到前台。修法是三态判定（未布局 / 被挤掉 /
+正常）+ 启动宽限 + 连续两次确认；提示从报错块改成陈述句 + 一键"收回常驻图标
+腾出空间"。
+
+## 按钮几何统一（v1.32.0）
+
+见 [`ui/README.md`](ui/README.md)。一句话：弹窗和主面板的按钮大小不一，
+根因是**系统 glass 按钮样式自带度量**，和应用自绘按钮混用必然错位——
+所以材质可以借，几何不能借。做法是把几何收口到 `Theme.Control`
+（regular 30 / compact 24 / icon 24），所有动作按钮走同一个
+`ActionButtonStyle`，并删掉六个各自为政的旧样式。
 
 ## 界面与代码：审查报告逐条处置
 

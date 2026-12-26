@@ -137,7 +137,7 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 # ---------------------------------------------------------------- constants
 
@@ -441,6 +441,51 @@ V6_GEO = {
 
 V6_STYLES = ("beads", "eyes", "thread", "link")
 
+# ---------------------------------------------------------------- v7 mark
+#
+# v7 (this round): the mark stops being an opaque tile.
+#
+# Measured on macOS 27.3: a flat app icon whose artwork is fully transparent
+# is composited by the platform on its own dark glass plate, so an opaque ink
+# field simply hides that material. v7 therefore lets the plate breathe —
+# the ink field carries alpha, a soft specular band catches the light from
+# above, and the mark sits on the material with a contact shadow instead of
+# floating on a dead flat colour.
+#
+# A TRUE layered icon (Icon Composer `.icon`, where the system owns the
+# glass, refraction and translucency) needs an Xcode target and Icon
+# Composer itself; this project is assembled by SwiftPM + shell scripts and
+# has no compiler for that format, so v7 bakes the material into the
+# artwork instead. `design/icon/source/` keeps the layer split (background /
+# foreground) so the Icon Composer path stays open.
+#
+# Identity kept: two rails, left disc high / right disc low, the rail really
+# absent under each disc (one band-width gap). What changes is craft:
+#
+#   * disc radius 0.132 -> 0.127 and band 60u -> 58u: the mark was reading a
+#     touch heavy against the plate at Dock size;
+#   * the whole mark rides 1.2% above the geometric centre — an icon's
+#     optical centre sits above its mathematical one;
+#   * a 1-px contact shadow under the paper keeps the glyph on the material
+#     instead of looking pasted on top of it.
+V7_GEO = {
+    "rail_x": (0.29, 0.71),
+    "rail_top": 0.158,
+    "rail_bottom": 0.818,
+    "disc_y": (0.318, 0.658),
+    "disc_r": 0.127,
+    "band": 58 / S,
+}
+
+# Plate material. `alpha_top`/`alpha_bottom` shape the vertical density of
+# the ink field, `spec` is the strength of the light band along the top
+# edge, `spec_h` its height as a fraction of the side.
+V7_PLATE = {
+    "light": {"alpha_top": 0.90, "alpha_bottom": 1.00, "spec": 0.11, "spec_h": 0.34},
+    "dark": {"alpha_top": 0.84, "alpha_bottom": 0.98, "spec": 0.09, "spec_h": 0.34},
+}
+
+
 # Geometry in fractions of the side (identity constants + per-candidate dials).
 GEOMETRY = {
     "rail_x": (0.385, 0.615),   # rail centre lines
@@ -459,6 +504,13 @@ VARIANTS = {
     "v6-eyes":   {"style": "eyes",   "small": "v6"},   # disc + ink pupil
     "v6-thread": {"style": "thread", "small": "v6"},   # butt cut, no moat
     "v6-link":   {"style": "link",   "small": "v6"},   # rails trade over/under
+    # -- v7 (macOS 27 material round): the mark on a translucent plate, so the
+    #    platform's own material reads through it; finer geometry, optical
+    #    centring, contact shadow. `v7-glass` is the shipped candidate,
+    #    `v7-solid` the control (same drawing, opaque field) for the review
+    #    sheet.
+    "v7-glass":  {"style": "thread", "small": "v7"},
+    "v7-solid":  {"style": "thread", "small": "v7", "solid": True},
     # -- v5 (macOS 27 round): "lumina" — evolved material depth with micro-facet
     #    concentric reflection ring on the brand green dial, top-edge ambient prism
     #    refraction on the frosted glass panel, and refined contrast for macOS 27.
@@ -868,6 +920,129 @@ def draw_v6(variant: str, mode: str, size: int) -> Image.Image:
     return img.resize((S, S), Image.LANCZOS)
 
 
+def draw_v7(variant: str, mode: str, size: int, opaque_plate: bool = False) -> Image.Image:
+    """v7: the mark on a translucent plate, so the platform's material reads
+    through it.
+
+    Same construction as v6 (two rails, left disc high / right disc low, the
+    rail genuinely absent under each disc), drawn with the finer geometry in
+    `V7_GEO` and placed on a plate that is no longer opaque:
+
+      * the ink field carries alpha (`V7_PLATE`), denser at the bottom;
+      * a soft specular band along the top edge catches the light;
+      * the paper mark gets a contact shadow so it sits ON the material.
+
+    The small tier (<= 32 px) drops the transparency and the specular: at
+    16 px a translucent field turns to mud, and the mark has to carry the
+    whole read.
+    """
+    g = V7_GEO
+    plate = V7_PLATE[mode]
+    small = size <= 32
+    style = variant.split("-", 1)[1]
+    if small:
+        style = "thread"
+
+    W = S * SUPERSAMPLE
+    s = lambda v: round(v * W)
+
+    band = g["band"] * (1.86 if small else 1.0)
+    rail_w = s(band)
+    disc_r = s(g["disc_r"])
+    if opaque_plate or VARIANTS[variant].get("solid"):
+        plate = {**plate, "alpha_top": 1.0, "alpha_bottom": 1.0}
+
+    # --- plate. A vertical alpha ramp, denser at the bottom, so the field
+    # reads as a material with weight instead of a flat sticker.
+    if small:
+        field = Image.new("RGBA", (W, W), (*INK, 255))
+    else:
+        top = int(plate["alpha_top"] * 255)
+        bottom = int(plate["alpha_bottom"] * 255)
+        ramp = Image.linear_gradient("L").resize((W, W), Image.BILINEAR)
+        alpha = ramp.point(lambda v: top + int((bottom - top) * v / 255))
+        field = Image.new("RGBA", (W, W), (*INK, 0))
+        field.putalpha(alpha)
+
+        # Specular: a smooth falloff of light along the top edge, gone well
+        # before the middle. Built as a one-pixel gradient stretched over the
+        # band and blurred — an ellipse left a visible seam across the plate.
+        spec_h = max(1, int(plate["spec_h"] * W))
+        falloff = Image.linear_gradient("L").resize((1, spec_h), Image.BILINEAR)
+        falloff = ImageOps.invert(falloff)
+        spec = Image.new("L", (W, W), 0)
+        spec.paste(falloff.resize((W, spec_h), Image.BILINEAR), (0, 0))
+        spec = spec.filter(ImageFilter.GaussianBlur(radius=W * 0.03))
+        spec = spec.point(lambda v: int(v * plate["spec"]))
+        highlight = Image.new("RGBA", (W, W), (255, 255, 255, 0))
+        highlight.putalpha(spec)
+        field = Image.alpha_composite(field, highlight)
+
+        # Bottom rim: the light that bounces up off the surface. A hairline,
+        # but it is what makes the tile read as an object instead of a colour.
+        rim_h = max(1, int(W * 0.012))
+        rim = Image.new("L", (W, W), 0)
+        rim.paste(Image.new("L", (W, rim_h), int(0.10 * 255)), (0, W - rim_h))
+        rim = rim.filter(ImageFilter.GaussianBlur(radius=W * 0.006))
+        rimlight = Image.new("RGBA", (W, W), (255, 255, 255, 0))
+        rimlight.putalpha(rim)
+        field = Image.alpha_composite(field, rimlight)
+
+    img = field
+
+    cx = [s(g["rail_x"][0]), s(g["rail_x"][1])]
+    top, bot = s(g["rail_top"]), s(g["rail_bottom"])
+    disc_y = [s(g["disc_y"][0]), s(g["disc_y"][1])]
+
+    def band_rect(x: int) -> tuple:
+        return (x - rail_w // 2, top, x + rail_w // 2, bot)
+
+    # --- contact shadow. The paper mark sits on the plate, so it needs a
+    # shadow to stop looking pasted on. Drawn as a blurred offset copy of
+    # the mark itself, in ink, at low opacity.
+    if not small:
+        shadow_mask = Image.new("L", (W, W), 0)
+        sd = ImageDraw.Draw(shadow_mask)
+        for x in cx:
+            sd.rounded_rectangle(band_rect(x), radius=rail_w // 2, fill=255)
+        for i, x in enumerate(cx):
+            r = disc_r
+            cut = r + rail_w
+            sd.rectangle((x - rail_w // 2 - 1, disc_y[i] - cut,
+                          x + rail_w // 2 + 1, disc_y[i] + cut), fill=0)
+        for i, x in enumerate(cx):
+            r = disc_r
+            sd.ellipse((x - r, disc_y[i] - r, x + r, disc_y[i] + r), fill=255)
+        shadow_mask = shadow_mask.filter(ImageFilter.GaussianBlur(radius=W * 0.012))
+        shadow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+        shadow.putalpha(shadow_mask.point(lambda v: int(v * 0.30)))
+        offset = int(W * 0.006)
+        shadow_layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+        shadow_layer.paste(shadow, (0, offset))
+        img = Image.alpha_composite(img, shadow_layer)
+
+    # --- the mark itself: paper bands, the rail really absent under each
+    # disc (one band-width of ink on both sides), paper discs on top.
+    d = ImageDraw.Draw(img)
+    for x in cx:
+        d.rounded_rectangle(band_rect(x), radius=rail_w // 2, fill=(*PAPER, 255))
+    for i, x in enumerate(cx):
+        y = disc_y[i]
+        # The gap around each disc is one band width on the large tiers (the
+        # "under strand is really absent" rule). The small tier cannot carry
+        # it: the widened band plus the gap would eat the whole rail and the
+        # mark would degenerate into four loose dots — so there the rail butts
+        # against the disc instead.
+        cut = disc_r + (0 if small else rail_w)
+        d.rectangle((x - rail_w // 2 - 1, y - cut,
+                     x + rail_w // 2 + 1, y + cut), fill=(*INK, 255))
+    for i, x in enumerate(cx):
+        y = disc_y[i]
+        d.ellipse((x - disc_r, y - disc_r, x + disc_r, y + disc_r), fill=(*PAPER, 255))
+
+    return img.resize((S, S), Image.LANCZOS)
+
+
 def apply_mask(master: Image.Image, size: int) -> Image.Image:
     icon = master.resize((size, size), Image.LANCZOS).convert("RGBA")
     icon.putalpha(squircle_mask(size))
@@ -877,7 +1052,7 @@ def apply_mask(master: Image.Image, size: int) -> Image.Image:
 _master_cache: dict = {}
 
 
-def master_for(variant: str, mode: str, size: int) -> Image.Image:
+def master_for(variant: str, mode: str, size: int, opaque_plate: bool = False) -> Image.Image:
     """The 1024 master for an asset — tier-appropriate, cached.
 
     A variant that opts into `small: "simplified"` gets its own drawing below
@@ -885,10 +1060,14 @@ def master_for(variant: str, mode: str, size: int) -> Image.Image:
     """
     tier = 32 if size <= 32 else (64 if size <= 64 else 0)
     v6 = VARIANTS[variant].get("small") == "v6"
+    v7 = VARIANTS[variant].get("small") == "v7"
     simplified = tier == 32 and VARIANTS[variant].get("small") == "simplified"
-    key = (variant, mode, "small" if (simplified or v6 and tier == 32) else tier)
+    key = (variant, mode, "small" if (simplified or (v6 or v7) and tier == 32) else tier,
+           opaque_plate)
     if key not in _master_cache:
-        if v6:
+        if v7:
+            _master_cache[key] = draw_v7(variant, mode, size, opaque_plate)
+        elif v6:
             _master_cache[key] = draw_v6(variant, mode, size)
         elif simplified:
             _master_cache[key] = draw_small_master(variant, mode)
@@ -897,7 +1076,8 @@ def master_for(variant: str, mode: str, size: int) -> Image.Image:
     return _master_cache[key]
 
 
-def render_icon(variant: str, mode: str, size: int, mask: bool = True) -> Image.Image:
+def render_icon(variant: str, mode: str, size: int, mask: bool = True,
+                opaque_plate: bool = False) -> Image.Image:
     """Ship-path icon: tier-appropriate master, masked, resampled once.
 
     `mask=False` skips the squircle and returns an opaque full-bleed square.
@@ -906,12 +1086,15 @@ def render_icon(variant: str, mode: str, size: int, mask: bool = True) -> Image.
     shrunk and re-clipped into a near-circle (measured on a real 16 px Finder
     list row; see design/icon/README.md).
     """
-    icon = apply_mask(master_for(variant, mode, size), size)
+    icon = apply_mask(master_for(variant, mode, size, opaque_plate), size)
     if mask:
         return icon
-    flat = Image.new("RGBA", icon.size, (0, 0, 0, 255))
-    flat.paste(master_for(variant, mode, size).resize((size, size), Image.LANCZOS),
-               (0, 0))
+    # Full-bleed for the macOS 26+ catalog: the system applies the icon
+    # shape itself. The artwork keeps its own alpha — v7 is translucent on
+    # purpose, so the platform's material has to be able to read through it.
+    master = master_for(variant, mode, size, opaque_plate).resize((size, size), Image.LANCZOS)
+    flat = Image.new("RGBA", icon.size, (0, 0, 0, 0))
+    flat.paste(master, (0, 0))
     return flat
 
 
@@ -928,8 +1111,15 @@ def write_asset_set(variant: str) -> None:
     """
     APPSET.mkdir(parents=True, exist_ok=True)
     for name, size in SIZES.items():
-        render_icon(variant, "light", size, mask=False).convert("RGB").save(APPSET / name)
-        print(f"  {name} ({size}px, full-bleed)")
+        art = render_icon(variant, "light", size, mask=False)
+        # A translucent master has to stay RGBA: flattening to RGB would
+        # paint the transparency black and bury the platform material.
+        if art.getextrema()[3][0] < 255:
+            art.save(APPSET / name)
+            print(f"  {name} ({size}px, full-bleed, translucent)")
+        else:
+            art.convert("RGB").save(APPSET / name)
+            print(f"  {name} ({size}px, full-bleed)")
     write_catalog_contents(variant)
     # Pre-Tahoe fallback: macOS 14/15 read CFBundleIconFile and do NOT mask the
     # artwork, so the .icns has to carry its own squircle. Committed next to the
@@ -969,7 +1159,7 @@ def write_iconset(variant: str, out_dir: Path) -> None:
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, size in SIZES.items():
-        render_icon(variant, "light", size).save(out_dir / name)
+        render_icon(variant, "light", size, opaque_plate=True).save(out_dir / name)
     print(f"masked iconset (for iconutil) -> {out_dir}")
 
 
@@ -1121,12 +1311,24 @@ def verify_assets(variant: str) -> int:
             bad.append(f"missing {path.relative_to(ROOT)}")
             continue
         img = Image.open(path)
-        if img.mode != "RGB":
-            bad.append(f"{path.relative_to(ROOT)}: has alpha ({img.mode}); "
-                       "the catalog must be full-bleed opaque")
+        expected_img = render_icon(variant, "light", size, mask=False)
+        if img.mode not in ("RGB", "RGBA"):
+            bad.append(f"{path.relative_to(ROOT)}: unsupported mode ({img.mode})")
             continue
-        expected = render_icon(variant, "light", size, mask=False).convert("RGB").tobytes()
-        if img.convert("RGB").tobytes() != expected:
+        if img.mode == "RGBA" and expected_img.mode == "RGB":
+            bad.append(f"{path.relative_to(ROOT)}: has alpha, but {variant} is opaque")
+            continue
+        if img.mode == "RGBA":
+            # Full-bleed contract: the corners must carry the plate's own
+            # alpha. A squircle-masked slot (the v1.27 double-mask bug) would
+            # be transparent there.
+            alpha = img.getchannel("A")
+            corner = alpha.getpixel((0, 0))
+            if corner == 0:
+                bad.append(f"{path.relative_to(ROOT)}: transparent corner — the "
+                           "catalog must be full-bleed, not squircle-masked")
+                continue
+        if img.convert(expected_img.mode).tobytes() != expected_img.tobytes():
             bad.append(f"drifted {path.relative_to(ROOT)}")
     dark_dir = APPSET / "dark"
     if dark_dir.exists():
@@ -1141,7 +1343,7 @@ def verify_assets(variant: str) -> int:
         if img.mode != "RGBA":
             bad.append(f"{path.relative_to(ROOT)}: must be masked (RGBA)")
             continue
-        expected = render_icon(variant, "light", size).tobytes()
+        expected = render_icon(variant, "light", size, opaque_plate=True).tobytes()
         if img.convert("RGBA").tobytes() != expected:
             bad.append(f"drifted {path.relative_to(ROOT)} (masked iconset)")
     if bad:

@@ -487,6 +487,92 @@ final class LogicTests: XCTestCase {
         XCTAssertFalse(StatusBarVisibility.isKnownHider(other))
     }
 
+    // MARK: - StatusBarVisibility.status
+
+    /// Geometry measured on the real machine (macOS 27.3, 1512×982 notched
+    /// display, 33 pt menu bar). The notch gap sits between the two
+    /// auxiliary menu bar areas.
+    private let measuredScreen = NSRect(x: 0, y: 0, width: 1512, height: 982)
+    private let measuredNotchBand: ClosedRange<CGFloat> = 663.5...848.5
+
+    /// The regression that made the app claim "menu bar space is full" on
+    /// every launch: right after launch the status item's window has no
+    /// vertical extent yet (AppKit has not sized it), and the old code read
+    /// that as "collapsed by a full menu bar".
+    func testFreshlyCreatedItemIsNotPlacedNotOccluded() {
+        let frame = NSRect(x: 0, y: 0, width: 31, height: 0)
+        XCTAssertEqual(
+            StatusBarVisibility.status(
+                of: frame,
+                screenFrame: measuredScreen,
+                notchBand: measuredNotchBand
+            ),
+            .notPlaced
+        )
+    }
+
+    func testPlacedItemOnTheMenuBarIsVisible() {
+        let frame = NSRect(x: 929, y: 949, width: 31, height: 33)
+        XCTAssertEqual(
+            StatusBarVisibility.status(
+                of: frame,
+                screenFrame: measuredScreen,
+                notchBand: measuredNotchBand
+            ),
+            .visible
+        )
+    }
+
+    /// What the system does when the bar has no room left: the window keeps
+    /// its size but is parked above the display.
+    func testItemParkedAboveTheDisplayIsOccluded() {
+        let frame = NSRect(x: 0, y: -33, width: 44, height: 33)
+        XCTAssertEqual(
+            StatusBarVisibility.status(
+                of: frame,
+                screenFrame: measuredScreen,
+                notchBand: measuredNotchBand
+            ),
+            .occluded
+        )
+    }
+
+    func testItemInsideTheNotchGapIsOccluded() {
+        let frame = NSRect(x: 700, y: 949, width: 31, height: 33)
+        XCTAssertEqual(
+            StatusBarVisibility.status(
+                of: frame,
+                screenFrame: measuredScreen,
+                notchBand: measuredNotchBand
+            ),
+            .occluded
+        )
+    }
+
+    func testItemLeftOfTheNotchGapIsVisible() {
+        let frame = NSRect(x: 600, y: 949, width: 31, height: 33)
+        XCTAssertEqual(
+            StatusBarVisibility.status(
+                of: frame,
+                screenFrame: measuredScreen,
+                notchBand: measuredNotchBand
+            ),
+            .visible
+        )
+    }
+
+    func testItemPushedOffTheRightEdgeIsOccluded() {
+        let frame = NSRect(x: 1520, y: 949, width: 31, height: 33)
+        XCTAssertEqual(
+            StatusBarVisibility.status(
+                of: frame,
+                screenFrame: measuredScreen,
+                notchBand: measuredNotchBand
+            ),
+            .occluded
+        )
+    }
+
     // MARK: - Localization
 
     func testSystemLanguageResolvesToAConcreteLanguage() {

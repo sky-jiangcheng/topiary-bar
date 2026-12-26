@@ -130,7 +130,7 @@ struct PopoverView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
             }
-            .buttonStyle(HoverIconButtonStyle(size: 24))
+            .buttonStyle(HoverIconButtonStyle(size: Theme.Control.iconButtonSize))
             .help(l10n.popoverClose)
             .accessibilityLabel(l10n.popoverClose)
         }
@@ -265,14 +265,9 @@ struct PopoverView: View {
             Button {
                 openWindow(id: "main")
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "macwindow")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(l10n.openMainWindow)
-                        .fontWeight(.medium)
-                }
+                Label(l10n.openMainWindow, systemImage: "macwindow")
             }
-            .buttonStyle(ModernProminentButtonStyle(fullWidth: true))
+            .buttonStyle(ActionButtonStyle(variant: .primary, fullWidth: true))
             .padding(.horizontal, Theme.Spacing.lg)
             .padding(.top, Theme.Spacing.sm)
 
@@ -281,14 +276,9 @@ struct PopoverView: View {
                 Button {
                     NotificationCenter.default.post(name: .openSettingsTab, object: nil)
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 13))
-                        Text(l10n.windowTabSettings)
-                            .font(.callout)
-                    }
+                    Label(l10n.windowTabSettings, systemImage: "gearshape")
                 }
-                .buttonStyle(SubtleSecondaryButtonStyle())
+                .buttonStyle(ActionButtonStyle(variant: .secondary))
                 .help(l10n.settingsDots)
                 .accessibilityLabel(l10n.settingsDots)
 
@@ -297,13 +287,9 @@ struct PopoverView: View {
                 Button {
                     showQuitTopiaryConfirm = true
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "power")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text(l10n.quit)
-                    }
+                    Label(l10n.quit, systemImage: "power")
                 }
-                .buttonStyle(SubtleDestructiveButtonStyle())
+                .buttonStyle(ActionButtonStyle(variant: .destructive))
                 .help(l10n.quitAppTitle)
                 .confirmationDialog(
                     l10n.quitTopiaryConfirmTitle,
@@ -324,44 +310,13 @@ struct PopoverView: View {
     }
 
     private var occlusionBanner: some View {
-        HStack(alignment: .center, spacing: Theme.Spacing.sm) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.callout)
-                .foregroundStyle(Theme.Color.warning)
-            Text(occlusionBody)
-                .font(.caption)
-                .foregroundStyle(.primary.opacity(0.85))
-                .multilineTextAlignment(.leading)
-            Spacer(minLength: 4)
-            Button {
-                occlusionDismissed = true
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-            }
-            .buttonStyle(HoverIconButtonStyle(size: 20, isDestructive: true))
-            .help(l10n.popoverClose)
-            .accessibilityLabel(l10n.popoverClose)
-        }
-        .padding(.horizontal, Theme.Spacing.md)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .fill(Theme.Color.warning.opacity(0.12))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .strokeBorder(Theme.Color.warning.opacity(0.3), lineWidth: 1)
+        OcclusionNotice(
+            isMainItemHidden: visibilityMonitor.isMainItemHidden,
+            hiddenPinnedCount: visibilityMonitor.hiddenPinnedIDs.count,
+            onDismiss: { occlusionDismissed = true }
         )
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.vertical, Theme.Spacing.xs)
-    }
-
-    private var occlusionBody: String {
-        if visibilityMonitor.isMainItemHidden {
-            return l10n.notchWarningMainBody
-        }
-        return String(format: l10n.notchWarningPinnedBody, visibilityMonitor.hiddenPinnedIDs.count)
     }
 }
 
@@ -397,7 +352,7 @@ private struct IconRow: View {
                         } label: {
                             Label(l10n.open, systemImage: "arrow.up.forward.app")
                         }
-                        .buttonStyle(MicroActionButtonStyle(variant: .accent))
+                        .buttonStyle(ActionButtonStyle(variant: .primary, size: .compact))
                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
                     }
 
@@ -408,7 +363,7 @@ private struct IconRow: View {
                         } label: {
                             Label(l10n.quit, systemImage: "xmark")
                         }
-                        .buttonStyle(MicroActionButtonStyle(variant: .warning))
+                        .buttonStyle(ActionButtonStyle(variant: .destructive, size: .compact))
                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
                     }
 #endif

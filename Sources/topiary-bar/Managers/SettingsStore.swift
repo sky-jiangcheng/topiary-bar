@@ -143,6 +143,19 @@ final class SettingsStore {
         save()
     }
 
+    /// Drops every pin.
+    ///
+    /// The resident icons are status items Topiary puts into the menu bar
+    /// itself, so when the bar runs out of room they are part of what is
+    /// crowding it — and the only part the app can free without asking the
+    /// user to hunt down third-party apps. This backs the "free up space"
+    /// action in the menu bar notice.
+    func unpinAll() {
+        guard !pinnedAppIDs.isEmpty else { return }
+        pinnedAppIDs = []
+        save()
+    }
+
     /// Drops the persisted pin of IDs that have quit or are no longer installed.
     func prunePins(keeping detected: [String]) {
         let keep = Set(detected)

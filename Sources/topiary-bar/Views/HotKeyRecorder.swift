@@ -42,7 +42,7 @@ struct HotKeyRecorderField: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .bold))
                 }
-                .buttonStyle(HoverIconButtonStyle(size: 22, isDestructive: true))
+                .buttonStyle(HoverIconButtonStyle(size: Theme.Control.iconButtonSize, isDestructive: true))
                 .help(l10n.hotKeyClear)
                 .accessibilityLabel(l10n.hotKeyClear)
             }

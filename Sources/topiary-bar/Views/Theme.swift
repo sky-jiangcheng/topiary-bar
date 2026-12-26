@@ -23,6 +23,37 @@ enum Theme {
         static let card: CGFloat = 12
     }
 
+    /// Control metrics: the geometry every action button in the app shares.
+    ///
+    /// The button family used to be six independent styles, each with its own
+    /// padding, font and corner radius. Three buttons in one row came out at
+    /// three different heights, and the popover's disagreed with the main
+    /// window's again — the geometry now lives here, once.
+    enum Control {
+        /// Detail pane / footer buttons.
+        static let buttonHeight: CGFloat = 30
+        static let buttonRadius: CGFloat = 8
+        static let buttonHPadding: CGFloat = 12
+        static let buttonFont: CGFloat = 13
+
+        /// Buttons inside list rows: one step smaller, same construction.
+        static let compactHeight: CGFloat = 24
+        static let compactRadius: CGFloat = 6
+        static let compactHPadding: CGFloat = 8
+        static let compactFont: CGFloat = 11
+
+        /// Standalone round icon buttons (close, dismiss, remove): one size
+        /// everywhere, so the same affordance never changes size between the
+        /// popover and the main window. Sized to the compact tier so a round
+        /// icon button standing next to a compact text button lines up with
+        /// it instead of sitting two points lower.
+        static let iconButtonSize: CGFloat = 24
+
+        /// The clear affordance inside a text field: deliberately smaller,
+        /// because it sits in a 12 pt field instead of standing on its own.
+        static let inlineIconButtonSize: CGFloat = 18
+    }
+
     /// Canonical spacing scale. Use these instead of inline literals so all
     /// surfaces share the same rhythm.
     enum Spacing {
@@ -213,13 +244,10 @@ struct StatChip: View {
         .frame(minWidth: 84)
         .padding(.horizontal, Theme.Spacing.md)
         .padding(.vertical, Theme.Spacing.sm)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .fill(isHovered ? Color.primary.opacity(0.06) : Color.primary.opacity(0.03))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .strokeBorder(isHovered ? Color.primary.opacity(0.18) : Color.primary.opacity(0.06), lineWidth: 1)
+        .cardSurface(
+            cornerRadius: Theme.Radius.control,
+            fill: isHovered ? Color.primary.opacity(0.06) : Color.primary.opacity(0.03),
+            border: isHovered ? Color.primary.opacity(0.18) : Color.primary.opacity(0.06)
         )
         .scaleEffect(isHovered ? 1.02 : 1.0)
         .animation(.easeInOut(duration: 0.15), value: isHovered)
@@ -259,84 +287,219 @@ extension View {
     }
 }
 
-// MARK: - Button Styles
+// MARK: - Liquid Glass (macOS 26+)
 
-/// Dedicated micro action button style for row actions (Open, Quit) in lists.
-struct MicroActionButtonStyle: ButtonStyle {
-    enum Variant {
-        case standard
-        case accent
-        case warning
+/// The macOS 26+ design language ("Liquid Glass") shipped as new SwiftUI
+/// material. The deployment target is still macOS 14, so every glass surface
+/// is behind an availability check and older systems keep the painted
+/// treatment — the app must not look like two different products.
+extension View {
+    /// Draws the system glass material behind this view on macOS 26+, and
+    /// leaves the view untouched on older systems.
+    @ViewBuilder
+    func liquidGlass(cornerRadius: CGFloat) -> some View {
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+        } else {
+            self
+        }
     }
 
-    var variant: Variant = .standard
+    /// A card surface: the system glass material on macOS 26+, the painted
+    /// fill on older systems.
+    ///
+    /// The glass is drawn *behind* the content, so the painted fill has to go
+    /// away with it — otherwise the material would be covered and the card
+    /// would look exactly like it did before.
+    @ViewBuilder
+    func cardSurface(
+        cornerRadius: CGFloat,
+        fill: Color,
+        border: Color,
+        lineWidth: CGFloat = 1
+    ) -> some View {
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(border, lineWidth: lineWidth)
+                )
+        } else {
+            background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(fill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(border, lineWidth: lineWidth)
+            )
+        }
+    }
+}
+
+// MARK: - Action buttons
+
+/// The app's single action-button style.
+///
+/// Every action in the app — detail pane, footers, list rows, the notice —
+/// goes through this one style, so a row of buttons lines up by construction
+/// instead of by coincidence. Only the colour treatment differs between the
+/// variants; the geometry comes from `Theme.Control`.
+///
+/// On macOS 26+ the body is the system Liquid Glass material, applied
+/// *inside* our geometry (the system button styles bring their own metrics,
+/// which is what used to make the two surfaces disagree). Older systems get
+/// the painted fill.
+struct ActionButtonStyle: ButtonStyle {
+    enum Variant {
+        /// The one action a surface leads with.
+        case primary
+        /// Everything that is not the primary action.
+        case secondary
+        /// The app's only danger colour.
+        case destructive
+    }
+
+    enum Size {
+        /// 30 pt — detail pane, footers, notices.
+        case regular
+        /// 24 pt — inside list rows.
+        case compact
+    }
+
+    var variant: Variant = .secondary
+    var size: Size = .regular
+    /// Stretch to the width the parent offers (the popover's main action).
+    var fullWidth = false
+    /// A secondary button that carries a state (e.g. "pinned" while the app
+    /// is resident in the menu bar).
+    var isHighlighted = false
 
     func makeBody(configuration: Configuration) -> some View {
-        MicroActionButtonBody(configuration: configuration, variant: variant)
+        ActionButtonBody(
+            configuration: configuration,
+            variant: variant,
+            size: size,
+            fullWidth: fullWidth,
+            isHighlighted: isHighlighted
+        )
     }
 
-    private struct MicroActionButtonBody: View {
+    private struct ActionButtonBody: View {
         let configuration: Configuration
         let variant: Variant
+        let size: Size
+        let fullWidth: Bool
+        let isHighlighted: Bool
         @State private var isHovered = false
 
         var body: some View {
-            configuration.label
-                .font(.system(size: 11, weight: .medium))
+            let base = configuration.label
+                .font(.system(size: fontSize, weight: .medium))
+                .labelStyle(.titleAndIcon)
                 .foregroundStyle(foregroundColor)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(backgroundColor)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(borderColor, lineWidth: 0.8)
-                )
-                .scaleEffect(configuration.isPressed ? 0.94 : (isHovered ? 1.02 : 1.0))
-                .animation(.easeInOut(duration: 0.12), value: isHovered)
-                .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
-                .onHover { isHovered = $0 }
-                .pointingHandCursor()
+                .padding(.horizontal, hPadding)
+                .frame(maxWidth: fullWidth ? .infinity : nil)
+                .frame(height: height)
+
+            Group {
+                if #available(macOS 26.0, *) {
+                    // The material is chosen here, inside the availability
+                    // branch: `Glass` itself only exists on macOS 26+.
+                    let material: Glass = variant == .primary
+                        ? .regular.tint(Color.accentColor)
+                        : .regular
+                    base
+                        .glassEffect(material, in: .rect(cornerRadius: radius))
+                        .overlay { borderShape }
+                } else {
+                    base
+                        .background { fillShape }
+                        .overlay { borderShape }
+                }
+            }
+            .scaleEffect(configuration.isPressed ? 0.97 : (isHovered ? 1.01 : 1.0))
+            .animation(.easeInOut(duration: 0.12), value: isHovered)
+            .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
+            .onHover { isHovered = $0 }
+            .pointingHandCursor()
         }
+
+        // MARK: metrics
+
+        private var height: CGFloat {
+            size == .compact ? Theme.Control.compactHeight : Theme.Control.buttonHeight
+        }
+
+        private var radius: CGFloat {
+            size == .compact ? Theme.Control.compactRadius : Theme.Control.buttonRadius
+        }
+
+        private var hPadding: CGFloat {
+            size == .compact ? Theme.Control.compactHPadding : Theme.Control.buttonHPadding
+        }
+
+        private var fontSize: CGFloat {
+            size == .compact ? Theme.Control.compactFont : Theme.Control.buttonFont
+        }
+
+        // MARK: colours
 
         private var foregroundColor: Color {
             switch variant {
-            case .standard:
-                return isHovered ? .primary : .secondary
-            case .accent:
-                return isHovered ? Color.accentColor : Color.accentColor.opacity(0.9)
-            case .warning:
+            case .primary:
+                return .white
+            case .secondary:
+                return isHighlighted
+                    ? (isHovered ? Theme.Color.warning : Theme.Color.warning.opacity(0.9))
+                    : (isHovered ? .primary : .secondary)
+            case .destructive:
                 return isHovered ? Theme.Color.warning : Theme.Color.warning.opacity(0.9)
             }
         }
 
-        private var backgroundColor: Color {
+        @ViewBuilder
+        private var fillShape: some View {
             switch variant {
-            case .standard:
-                return isHovered ? Color.primary.opacity(0.12) : Color.primary.opacity(0.06)
-            case .accent:
-                return isHovered ? Color.accentColor.opacity(0.22) : Color.accentColor.opacity(0.12)
-            case .warning:
-                return isHovered ? Theme.Color.warning.opacity(0.22) : Theme.Color.warning.opacity(0.12)
+            case .primary:
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(Color.accentColor.opacity(isHovered ? 0.92 : 1.0))
+            case .secondary:
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(isHighlighted
+                          ? Theme.Color.warning.opacity(isHovered ? 0.16 : 0.08)
+                          : Color.primary.opacity(isHovered ? 0.08 : 0.04))
+            case .destructive:
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(Theme.Color.warning.opacity(isHovered ? 0.16 : 0.08))
             }
         }
 
-        private var borderColor: Color {
+        @ViewBuilder
+        private var borderShape: some View {
             switch variant {
-            case .standard:
-                return isHovered ? Color.primary.opacity(0.18) : Color.primary.opacity(0.08)
-            case .accent:
-                return isHovered ? Color.accentColor.opacity(0.35) : Color.accentColor.opacity(0.2)
-            case .warning:
-                return isHovered ? Theme.Color.warning.opacity(0.35) : Theme.Color.warning.opacity(0.2)
+            case .primary:
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8)
+            case .secondary:
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(
+                        isHighlighted
+                            ? Theme.Color.warning.opacity(isHovered ? 0.35 : 0.2)
+                            : Color.primary.opacity(isHovered ? 0.18 : 0.1),
+                        lineWidth: 1
+                    )
+            case .destructive:
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Theme.Color.warning.opacity(isHovered ? 0.35 : 0.2), lineWidth: 1)
             }
         }
     }
 }
 
-/// Circular or rounded icon button style with soft translucent hover background.
+// MARK: - Button Styles
+
+/// Dedicated micro action button style for row actions (Open, Quit) in lists.
 struct HoverIconButtonStyle: ButtonStyle {
     var size: CGFloat = 26
     var isDestructive: Bool = false
@@ -383,182 +546,6 @@ struct HoverIconButtonStyle: ButtonStyle {
 }
 
 /// Prominent primary action button with smooth hover illumination and drop shadow.
-struct ModernProminentButtonStyle: ButtonStyle {
-    var fullWidth: Bool = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        ModernProminentButtonBody(configuration: configuration, fullWidth: fullWidth)
-    }
-
-    private struct ModernProminentButtonBody: View {
-        let configuration: Configuration
-        let fullWidth: Bool
-        @State private var isHovered = false
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(maxWidth: fullWidth ? .infinity : nil)
-                .padding(.horizontal, fullWidth ? 16 : 16)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .fill(Color.accentColor.opacity(isHovered ? 0.92 : 1.0))
-                        .shadow(color: Color.accentColor.opacity(isHovered ? 0.35 : 0.15), radius: isHovered ? 4 : 2, x: 0, y: 1.5)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8)
-                )
-                .scaleEffect(configuration.isPressed ? 0.97 : (isHovered ? 1.01 : 1.0))
-                .animation(.easeInOut(duration: 0.12), value: isHovered)
-                .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
-                .onHover { isHovered = $0 }
-                .pointingHandCursor()
-        }
-    }
-}
-
-/// Bordered secondary button with hover highlight and active bounce.
-struct ModernSecondaryButtonStyle: ButtonStyle {
-    var isHighlighted: Bool = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        ModernSecondaryButtonBody(configuration: configuration, isHighlighted: isHighlighted)
-    }
-
-    private struct ModernSecondaryButtonBody: View {
-        let configuration: Configuration
-        let isHighlighted: Bool
-        @State private var isHovered = false
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isHighlighted ? Theme.Color.warning : .primary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .fill(backgroundColor)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .strokeBorder(borderColor, lineWidth: 0.8)
-                )
-                .scaleEffect(configuration.isPressed ? 0.97 : (isHovered ? 1.01 : 1.0))
-                .animation(.easeInOut(duration: 0.12), value: isHovered)
-                .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
-                .onHover { isHovered = $0 }
-                .pointingHandCursor()
-        }
-
-        private var backgroundColor: Color {
-            if isHighlighted {
-                return isHovered ? Theme.Color.warning.opacity(0.16) : Theme.Color.warning.opacity(0.08)
-            }
-            return isHovered ? Color.primary.opacity(0.08) : Color.primary.opacity(0.04)
-        }
-
-        private var borderColor: Color {
-            if isHighlighted {
-                return isHovered ? Theme.Color.warning.opacity(0.35) : Theme.Color.warning.opacity(0.2)
-            }
-            return isHovered ? Color.primary.opacity(0.18) : Color.primary.opacity(0.1)
-        }
-    }
-}
-
-/// Bordered destructive button with warning styling.
-struct ModernWarningButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        ModernWarningButtonBody(configuration: configuration)
-    }
-
-    private struct ModernWarningButtonBody: View {
-        let configuration: Configuration
-        @State private var isHovered = false
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.Color.warning)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .fill(isHovered ? Theme.Color.warning.opacity(0.16) : Theme.Color.warning.opacity(0.08))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .strokeBorder(isHovered ? Theme.Color.warning.opacity(0.35) : Theme.Color.warning.opacity(0.2), lineWidth: 0.8)
-                )
-                .scaleEffect(configuration.isPressed ? 0.97 : (isHovered ? 1.01 : 1.0))
-                .animation(.easeInOut(duration: 0.12), value: isHovered)
-                .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
-                .onHover { isHovered = $0 }
-                .pointingHandCursor()
-        }
-    }
-}
-
-/// Subtle secondary action button with hover pill background (for footer settings).
-struct SubtleSecondaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        SubtleSecondaryButtonBody(configuration: configuration)
-    }
-
-    private struct SubtleSecondaryButtonBody: View {
-        let configuration: Configuration
-        @State private var isHovered = false
-
-        var body: some View {
-            configuration.label
-                .foregroundStyle(isHovered ? Color.primary : Color.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
-                )
-                .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
-                .animation(.easeInOut(duration: 0.12), value: isHovered)
-                .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
-                .onHover { isHovered = $0 }
-                .pointingHandCursor()
-        }
-    }
-}
-
-/// Subtle destructive action button with warning hover pill (for footer quit).
-struct SubtleDestructiveButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        SubtleDestructiveButtonBody(configuration: configuration)
-    }
-
-    private struct SubtleDestructiveButtonBody: View {
-        let configuration: Configuration
-        @State private var isHovered = false
-
-        var body: some View {
-            configuration.label
-                .font(.callout.weight(.medium))
-                .foregroundStyle(Theme.Color.warning)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isHovered ? Theme.Color.warning.opacity(0.12) : Color.clear)
-                )
-                .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
-                .animation(.easeInOut(duration: 0.12), value: isHovered)
-                .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
-                .onHover { isHovered = $0 }
-                .pointingHandCursor()
-        }
-    }
-}
 
 // MARK: - Search Box
 
@@ -585,7 +572,7 @@ struct SearchBoxView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .bold))
                 }
-                .buttonStyle(HoverIconButtonStyle(size: 18))
+                .buttonStyle(HoverIconButtonStyle(size: Theme.Control.inlineIconButtonSize))
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
