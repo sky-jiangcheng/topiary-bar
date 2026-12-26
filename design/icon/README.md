@@ -254,6 +254,14 @@ app icon 不支持 `appearances` 深色声明**，真正的深色 app icon 要�
 满幅不透明方图 → 平台自己套 squircle；半透明方图 → 平台当内容层处理。
 **给 macOS 26+ 目录用的 artwork 必须是满幅不透明的方图。**
 
+**顺带修掉一个 CI 红灯（v1.31.0 起一直是红的）**：`--variant` 的默认值是
+`v6-thread`，而发布资产是 `v7-glass`。CI 里那条**不带** `--variant` 的
+`--verify-assets` 于是拿 v6 的画去比对 v7 的资产，必然报 "asset mismatch"——
+v1.32.0 那次 Test 流水线就是这么挂的，而本地因为每次都手写了
+`--variant v7-glass` 所以一直没发现。现在默认值改为 `SHIPPED_VARIANT`
+（= `v7-glass`），裸跑 `--verify-assets` 比对的就是发布的那一份；
+裸跑生成也不会再把发布图标覆盖成旧候选。
+
 
 ## 实测数据
 `--measure` 的三个口径（都是 WCAG 相对亮度比，可复算）：

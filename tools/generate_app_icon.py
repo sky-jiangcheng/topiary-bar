@@ -517,11 +517,12 @@ VARIANTS = {
     "v6-eyes":   {"style": "eyes",   "small": "v6"},   # disc + ink pupil
     "v6-thread": {"style": "thread", "small": "v6"},   # butt cut, no moat
     "v6-link":   {"style": "link",   "small": "v6"},   # rails trade over/under
-    # -- v7 (macOS 27 material round): the mark on a translucent plate, so the
-    #    platform's own material reads through it; finer geometry, optical
-    #    centring, contact shadow. `v7-glass` is the shipped candidate,
-    #    `v7-solid` the control (same drawing, opaque field) for the review
-    #    sheet.
+    # -- v7 (macOS 27 material round): the mark on a material plate with finer
+    #    geometry, optical centring and a contact shadow. `v7-glass` is the
+    #    shipped candidate, `v7-solid` the control (same drawing, opaque
+    #    field) for the review sheet. The plate is OPAQUE since v7.1 — the
+    #    platform inlines translucent artwork inside its own squircle, which
+    #    cuts a hard inner square out of it (see the V7_PLATE comment).
     "v7-glass":  {"style": "thread", "small": "v7"},
     "v7-solid":  {"style": "thread", "small": "v7", "solid": True},
     # -- v5 (macOS 27 round): "lumina" — evolved material depth with micro-facet
@@ -550,6 +551,11 @@ VARIANTS = {
     "v2b-studio": {"slot_w": 0.112, "rail_w": 0.078, "knob_d": 0.148, "blur": 1.4},
     "v2c-bold": {"slot_w": 0.132, "rail_w": 0.096, "knob_d": 0.175, "blur": 0.9},
 }
+
+# The variant that actually ships. Every default (asset generation, the
+# `--verify-assets` guard, the docs) points here, so the committed assets and
+# the code can never disagree about which artwork is current.
+SHIPPED_VARIANT = "v7-glass"
 
 # ---------------------------------------------------------------- helpers
 
@@ -1398,7 +1404,11 @@ def check_brand() -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--variant", choices=sorted(VARIANTS), default="v6-thread")
+    # The default MUST be the variant that actually ships. It used to be
+    # v6-thread, which meant a bare `--verify-assets` compared the committed
+    # assets against the wrong artwork (CI went red from v1.31.0 on) and a
+    # bare run overwrote the shipped icon with an older candidate.
+    ap.add_argument("--variant", choices=sorted(VARIANTS), default=SHIPPED_VARIANT)
     ap.add_argument("--sheet", action="store_true", help="emit design/icon/contact-sheet.png")
     ap.add_argument("--review", action="store_true",
                     help="emit design/icon/review-small-sizes.png")
