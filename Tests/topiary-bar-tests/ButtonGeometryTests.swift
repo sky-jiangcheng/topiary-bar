@@ -38,6 +38,16 @@ final class ButtonGeometryTests: XCTestCase {
         (try? String(contentsOf: url, encoding: .utf8)) ?? ""
     }
 
+    /// The source between two markers — used to scope an assertion to one
+    /// property instead of the whole file.
+    private func sourceText(_ url: URL, from start: String, to end: String) -> String {
+        let text = sourceText(url)
+        guard let startRange = text.range(of: start) else { return "" }
+        let rest = text[startRange.lowerBound...]
+        guard let endRange = rest.range(of: end) else { return "" }
+        return String(rest[rest.startIndex..<endRange.upperBound])
+    }
+
     // MARK: - Metrics
 
     func testRegularAndCompactMetricsFormADescendingScale() {
@@ -143,5 +153,39 @@ final class ButtonGeometryTests: XCTestCase {
         XCTAssertTrue(content.contains("ActionButtonStyle"), "ContentView must use ActionButtonStyle")
         XCTAssertFalse(popover.contains("glassProminentAction"))
         XCTAssertFalse(content.contains("glassProminentAction"))
+    }
+
+    // MARK: - Long labels
+
+    func testDetailPaneActionRowWrapsInsteadOfTruncating() {
+        // The labels are translated. German "Nicht mehr pinnen" needs about
+        // 20 pt more room than Chinese "取消常驻", and a plain HStack does
+        // not wrap — it squeezed the text until the button read
+        // "Nicht mehr…", which no longer says what it does.
+        let content = sourceText(repoRoot.appendingPathComponent("Sources/topiary-bar/Views/ContentView.swift"))
+        let actions = sourceText(
+            repoRoot.appendingPathComponent("Sources/topiary-bar/Views/ContentView.swift"),
+            from: "private var actions: some View",
+            to: "}\n}"
+        )
+
+        XCTAssertTrue(actions.contains("FlowRow("), "the detail-pane action row must use the wrapping row")
+        XCTAssertFalse(actions.contains("HStack("), "the detail-pane action row must not be a plain HStack")
+        XCTAssertTrue(content.contains("FlowRow("))
+    }
+
+    func testActionButtonLabelsNeverWrapInsideTheFixedHeight() {
+        // The button's height is fixed (30 pt / 24 pt), so a label that wraps
+        // to a second line would be clipped. One line, and the row layout
+        // takes care of the width.
+        let theme = sourceText(repoRoot.appendingPathComponent("Sources/topiary-bar/Views/Theme.swift"))
+        let label = sourceText(
+            repoRoot.appendingPathComponent("Sources/topiary-bar/Views/Theme.swift"),
+            from: "let base = configuration.label",
+            to: ".frame(height: height)"
+        )
+
+        XCTAssertTrue(label.contains(".lineLimit(1)"), "action button labels must stay on one line")
+        XCTAssertTrue(theme.contains("struct FlowRow: Layout"), "the wrapping row must exist")
     }
 }

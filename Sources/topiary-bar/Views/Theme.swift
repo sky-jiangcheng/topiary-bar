@@ -81,6 +81,36 @@ enum Theme {
         /// Slightly stronger fill for cards and memory bars.
         static let tertiaryFill = SwiftUI.Color.secondary.opacity(0.08)
 
+        /// Neutral emphasis for a control that carries a *state* rather than
+        /// an action — today: "resident in the menu bar" and its inverse.
+        ///
+        /// Deliberately hue-free, and that is the whole point. The palette has
+        /// exactly two hues: blue for the action a surface leads with, orange
+        /// for warning and destructive. A state that is neither must not
+        /// borrow one of them. Blue would put a second saturated element next
+        /// to the primary action; orange would make "取消常驻" (reversible)
+        /// read exactly like "退出" (destructive) — which is what the button
+        /// row looked like before this palette existed. The label and the
+        /// glyph carry the state; this fill only says "this one is on".
+        enum State {
+            static let fill = SwiftUI.Color.primary.opacity(0.12)
+            static let fillHovered = SwiftUI.Color.primary.opacity(0.16)
+            static let border = SwiftUI.Color.primary.opacity(0.20)
+            static let borderHovered = SwiftUI.Color.primary.opacity(0.28)
+            static let label = SwiftUI.Color.primary
+        }
+
+        /// Destructive emphasis — the only hue a control may carry when the
+        /// action destroys something. A tint, never a solid fill, so it stays
+        /// below the primary action in weight while still being unmistakable.
+        enum Danger {
+            static let fill = warning.opacity(0.12)
+            static let fillHovered = warning.opacity(0.20)
+            static let border = warning.opacity(0.30)
+            static let borderHovered = warning.opacity(0.45)
+            static let label = warning
+        }
+
         /// The brand hue — a UI-token green, lifted to a mid tone.
         ///
         /// `#2E7D52` on light (5.03:1 on white) and `#7CBE96` on dark
@@ -317,6 +347,64 @@ extension View {
     }
 }
 
+// MARK: - Wrapping row
+
+/// A row that wraps instead of truncating.
+///
+/// The detail pane's action row holds three buttons whose labels are
+/// translated, and the German "Nicht mehr pinnen" needs roughly 20 pt more
+/// room than the Chinese "取消常驻". A plain `HStack` does not wrap — it
+/// squeezes the text, and the button ended up reading "Nicht mehr…", which
+/// no longer says what it does. This layout puts the buttons on a second
+/// line when the row does not fit, so every label stays complete in every
+/// language; the common case (one line) looks exactly as before.
+struct FlowRow: Layout {
+    var spacing: CGFloat = Theme.Spacing.sm
+    var lineSpacing: CGFloat = Theme.Spacing.sm
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        var widest: CGFloat = 0
+
+        for sub in subviews {
+            let size = sub.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > maxWidth {
+                widest = max(widest, x - spacing)
+                x = 0
+                y += lineHeight + lineSpacing
+                lineHeight = 0
+            }
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        widest = max(widest, x - spacing)
+
+        let width = maxWidth.isFinite ? min(widest, maxWidth) : widest
+        return CGSize(width: width, height: y + lineHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var lineHeight: CGFloat = 0
+
+        for sub in subviews {
+            let size = sub.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += lineHeight + lineSpacing
+                lineHeight = 0
+            }
+            sub.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+    }
+}
+
 // MARK: - Action buttons
 
 /// The app's single action-button style.
@@ -352,6 +440,69 @@ struct ActionButtonStyle: ButtonStyle {
     /// is resident in the menu bar).
     var isHighlighted = false
 
+    // MARK: colour contract
+    //
+    // The colours are static functions rather than private properties so the
+    // colour-budget tests can ask the style directly instead of scraping
+    // Swift source. The rule they encode:
+    //
+    //   primary     one saturated element per surface — the lead action
+    //   secondary   hue-free, unless it carries a state (then: still hue-free)
+    //   destructive the only place a control may carry the warning hue
+    //
+    // A state used to be painted in that warning hue, which made "取消常驻"
+    // (reversible) read exactly like "退出" (destructive).
+
+    /// The colour of a variant's label.
+    nonisolated static func labelColor(for variant: Variant, isHighlighted: Bool = false, isHovered: Bool = false) -> Color {
+        switch variant {
+        case .primary:
+            return .white
+        case .secondary:
+            if isHighlighted {
+                return Theme.Color.State.label
+            }
+            return isHovered ? .primary : .secondary
+        case .destructive:
+            return Theme.Color.Danger.label
+        }
+    }
+
+    /// The colour of a variant's fill.
+    nonisolated static func fillColor(for variant: Variant, isHighlighted: Bool = false, isHovered: Bool = false) -> Color {
+        switch variant {
+        case .primary:
+            return Color.accentColor.opacity(isHovered ? 0.92 : 1.0)
+        case .secondary:
+            if isHighlighted {
+                return isHovered ? Theme.Color.State.fillHovered : Theme.Color.State.fill
+            }
+            return Color.primary.opacity(isHovered ? 0.08 : 0.04)
+        case .destructive:
+            return isHovered ? Theme.Color.Danger.fillHovered : Theme.Color.Danger.fill
+        }
+    }
+
+    /// The colour of a variant's border.
+    nonisolated static func borderColor(for variant: Variant, isHighlighted: Bool = false, isHovered: Bool = false) -> Color {
+        switch variant {
+        case .primary:
+            return Color.white.opacity(0.18)
+        case .secondary:
+            if isHighlighted {
+                return isHovered ? Theme.Color.State.borderHovered : Theme.Color.State.border
+            }
+            return Color.primary.opacity(isHovered ? 0.18 : 0.1)
+        case .destructive:
+            return isHovered ? Theme.Color.Danger.borderHovered : Theme.Color.Danger.border
+        }
+    }
+
+    /// A filled primary carries a hairline, not a border.
+    nonisolated static func borderWidth(for variant: Variant) -> CGFloat {
+        variant == .primary ? 0.8 : 1
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         ActionButtonBody(
             configuration: configuration,
@@ -374,6 +525,7 @@ struct ActionButtonStyle: ButtonStyle {
             let base = configuration.label
                 .font(.system(size: fontSize, weight: .medium))
                 .labelStyle(.titleAndIcon)
+                .lineLimit(1)
                 .foregroundStyle(foregroundColor)
                 .padding(.horizontal, hPadding)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
@@ -410,53 +562,22 @@ struct ActionButtonStyle: ButtonStyle {
         // MARK: colours
 
         private var foregroundColor: Color {
-            switch variant {
-            case .primary:
-                return .white
-            case .secondary:
-                return isHighlighted
-                    ? (isHovered ? Theme.Color.warning : Theme.Color.warning.opacity(0.9))
-                    : (isHovered ? .primary : .secondary)
-            case .destructive:
-                return isHovered ? Theme.Color.warning : Theme.Color.warning.opacity(0.9)
-            }
+            ActionButtonStyle.labelColor(for: variant, isHighlighted: isHighlighted, isHovered: isHovered)
         }
 
         @ViewBuilder
         private var fillShape: some View {
-            switch variant {
-            case .primary:
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Color.accentColor.opacity(isHovered ? 0.92 : 1.0))
-            case .secondary:
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(isHighlighted
-                          ? Theme.Color.warning.opacity(isHovered ? 0.16 : 0.08)
-                          : Color.primary.opacity(isHovered ? 0.08 : 0.04))
-            case .destructive:
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Theme.Color.warning.opacity(isHovered ? 0.16 : 0.08))
-            }
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(ActionButtonStyle.fillColor(for: variant, isHighlighted: isHighlighted, isHovered: isHovered))
         }
 
         @ViewBuilder
         private var borderShape: some View {
-            switch variant {
-            case .primary:
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8)
-            case .secondary:
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(
-                        isHighlighted
-                            ? Theme.Color.warning.opacity(isHovered ? 0.35 : 0.2)
-                            : Color.primary.opacity(isHovered ? 0.18 : 0.1),
-                        lineWidth: 1
-                    )
-            case .destructive:
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Theme.Color.warning.opacity(isHovered ? 0.35 : 0.2), lineWidth: 1)
-            }
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(
+                    ActionButtonStyle.borderColor(for: variant, isHighlighted: isHighlighted, isHovered: isHovered),
+                    lineWidth: ActionButtonStyle.borderWidth(for: variant)
+                )
         }
     }
 }
@@ -495,14 +616,14 @@ struct HoverIconButtonStyle: ButtonStyle {
 
         private var foregroundColor: Color {
             if isDestructive {
-                return isHovered ? Theme.Color.warning : Theme.Color.warning.opacity(0.8)
+                return Theme.Color.Danger.label
             }
             return isHovered ? .primary : .secondary
         }
 
         private var backgroundColor: Color {
             if isDestructive {
-                return isHovered ? Theme.Color.warning.opacity(0.16) : Color.clear
+                return isHovered ? Theme.Color.Danger.fillHovered : Color.clear
             }
             return isHovered ? Color.primary.opacity(0.08) : Color.clear
         }

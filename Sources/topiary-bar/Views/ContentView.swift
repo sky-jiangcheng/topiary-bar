@@ -472,7 +472,11 @@ private struct AppDetailView: View {
 
     @ViewBuilder
     private var actions: some View {
-        HStack(spacing: 12) {
+        // A wrapping row, not an HStack: the labels are translated, and the
+        // German "Nicht mehr pinnen" does not fit next to the other two
+        // buttons. An HStack would truncate it to "Nicht mehr…"; this puts it
+        // on a second line and keeps the whole label.
+        FlowRow(spacing: Theme.Spacing.md) {
             if menuBarMonitor.canOpen(item) {
                 Button {
                     menuBarMonitor.activateApp(item)

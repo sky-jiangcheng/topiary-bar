@@ -480,9 +480,22 @@ V7_GEO = {
 # Plate material. `alpha_top`/`alpha_bottom` shape the vertical density of
 # the ink field, `spec` is the strength of the light band along the top
 # edge, `spec_h` its height as a fraction of the side.
+#
+# MEASURED (macOS 27.3, NSWorkspace icon render of a built .app): the
+# platform inlines the artwork INSIDE its own squircle whenever the artwork
+# is not fully opaque. A translucent square is then treated as a *content
+# layer* — it gets scaled down and centred, and the square's own edges show
+# through as a hard-edged square inside the rounded container, with the
+# platform's dark plate visible in the four corner gaps. Scanline evidence:
+# a hard luminance step at x=166/858 and y=166/858 (the square's border);
+# an opaque build has no such step at all.
+#
+# So the shipped plate is OPAQUE. The material read comes from the painted
+# light (top specular band + bottom bounce rim) instead of from real
+# transparency: the platform applies the squircle, and the artwork fills it.
 V7_PLATE = {
-    "light": {"alpha_top": 0.90, "alpha_bottom": 1.00, "spec": 0.11, "spec_h": 0.34},
-    "dark": {"alpha_top": 0.84, "alpha_bottom": 0.98, "spec": 0.09, "spec_h": 0.34},
+    "light": {"alpha_top": 1.00, "alpha_bottom": 1.00, "spec": 0.11, "spec_h": 0.34},
+    "dark": {"alpha_top": 1.00, "alpha_bottom": 1.00, "spec": 0.09, "spec_h": 0.34},
 }
 
 

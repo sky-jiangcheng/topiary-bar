@@ -1,6 +1,14 @@
-# design/ui/ — 按钮几何统一的决策日志
+# design/ui/ — 按钮系统的决策日志
 
-这一轮解决的是用户反馈："**下拉界面和主面板的按钮大小不一，看着太难看了**"。
+这一节分两轮：
+
+* **第一轮（v1.32.0）几何统一**：用户反馈"**下拉界面和主面板的按钮大小不一，
+  看着太难看了**"。
+* **第二轮（本轮）色彩层级 + 多语言不截断**：用户反馈"**把按钮继续优化一下**"。
+
+---
+
+# 第一轮：几何统一
 
 ## 症状
 
@@ -122,3 +130,103 @@ swift build && swift test
 python3 tools/generate_app_icon.py --verify-assets --variant v7-glass
 python3 tools/generate_app_icon.py --check-brand
 ```
+
+---
+
+# 第二轮：色彩层级 + 多语言不截断
+
+## 症状 A：状态按钮和危险按钮是同一个橙
+
+主面板详情页一行三个按钮，「取消常驻」和「退出」**用的是同一个橙**
+（`isHighlighted` 走 `Theme.Color.warning`，`destructive` 也走 `Theme.Color.warning`）。
+脚本量像素实测：两个字形的中位色都是 **(225, 154, 76)**。
+
+这违反 `Theme.Color` 里写死的颜色预算：**橙 = 危险**，而"取消常驻"是一个
+**可撤销的状态**，不是危险动作。用户扫一眼分不出"点它能撤回"和"点它会杀掉应用"。
+
+## 症状 B：德语下按钮文案被截断
+
+切到德语后，详情页那一行放不下三只按钮，`HStack` 不换行、只压缩文字，
+「Nicht mehr pinnen」被截成 **「Nicht mehr…」**——按钮不再说明自己干什么。
+（中文「取消常驻」4 个字、西语「Dejar de fijar」都放得下，所以只有德/西语会犯。）
+
+## 做法
+
+### 1. 颜色预算写成调色板（`Theme.Color.State` / `Theme.Color.Danger`）
+
+| 角色 | 用色 | 理由 |
+|---|---|---|
+| primary | 系统强调色（蓝） | 一个界面上唯一的饱和元素 = 这界面的主打动作 |
+| secondary（含状态） | **无色相**（中性填充 + 中性文字） | 状态由**文案 + 图标**承载，填充只说"这个现在是开的" |
+| destructive | 橙（唯一的危险色） | 唯一一个可以带危险色的控件 |
+
+**为什么状态不借用蓝色**：蓝是这个界面的主打动作，再来一个蓝色控件，
+"哪一个是主"就糊了。
+**为什么状态不借用橙色**：橙色属于危险，状态借用它等于让"可撤销"和"会删除"
+长得一样——这正是本轮要修的那个 bug。
+**为什么不借用品牌绿**：绿色是产品自述色（图标/官网/内存读数），**绝不做控件色**。
+
+### 2. 颜色逻辑提成可测的静态函数
+
+`ActionButtonStyle.labelColor / fillColor / borderColor / borderWidth` 是
+`nonisolated static func`，单测可以直接问样式要颜色，而不是去 grep 源码。
+
+### 3. 详情页行动行改成会换行的 `FlowRow`
+
+`Theme.swift` 新增 `FlowRow: Layout`（约 50 行）：一行放不下就把按钮整体挪到
+第二行，**不做文字压缩**。同时 `ActionButtonStyle` 的标签加 `.lineLimit(1)`，
+因为按钮高度是固定的（30 / 24 pt），两行文字本来就会被裁掉。
+
+实测：德语从「Nicht mehr…」变成完整的「Nicht mehr pinnen」，
+按钮从 1 行变 2 行；中文/英文仍是 1 行 3 只按钮，视觉不变。
+
+## 实测（脚本量像素，非肉眼）
+
+`design/ui/measure_button_colors.py` 在真机截图上找三个按钮（主按钮 = 唯一的
+蓝色实心块，危险按钮 = 唯一的橙色字形），分别取字形中位色并按色相分类
+（chroma < 40 判 neutral，暖色判 danger，冷色判 accent）：
+
+| 界面 | 按钮 | 改前 | 改后 |
+|---|---|---|---|
+| 主面板详情页 | 打开（primary） | rgb(52,120,246) accent | rgb(52,120,246) accent |
+| 主面板详情页 | 取消常驻（状态） | rgb(105,78,55) **danger** ✗ | rgb(185,184,184) **neutral** ✓ |
+| 主面板详情页 | 退出（destructive） | rgb(223,142,70) danger | rgb(126,89,58) danger |
+| 弹窗底栏 | 设置（secondary） | — | rgb(231,231,231) neutral |
+| 弹窗底栏 | 退出（destructive） | rgb(225,154,76) | rgb(241,162,76) danger（满强度） |
+| 弹窗行内 | 打开（compact primary） | — | 填充 rgb(52,120,246) accent |
+| 弹窗行内 | 退出（compact destructive） | — | rgb(241,162,76) danger |
+
+脚本判据：`primary=accent && state=neutral && destructive=danger`，否则 FAIL。
+改前跑同一脚本是 **FAIL**（状态被判成 danger），改后 **OK**。
+
+尺寸没动，仍是第一轮那套：弹窗主按钮 30.0 pt、弹窗底栏 30 pt、
+弹窗行内 24.0 pt、主面板详情页 30 / 30 / 30 pt。
+
+## 防回归
+
+* `Tests/topiary-bar-tests/ButtonColorBudgetTests.swift`（6 例，运行时断言）：
+  状态标签在浅/深两种外观下 **chroma < 0.05**（无色相）；
+  危险标签 chroma > 0.3 且 R>G>B（暖色）；状态与危险解析出来**不是同一个颜色**
+  （距离 > 0.2）；危险填充的亮度增量**小于**状态填充（危险不能比状态更重）。
+* `Tests/topiary-bar-tests/ButtonGeometryTests.swift`（+2 例，结构断言）：
+  详情页行动行必须是 `FlowRow` 且**不得**是 `HStack`；按钮标签必须 `.lineLimit(1)`。
+
+## 取证踩的坑（本轮新增）
+
+* **inactive 窗口的强调色会被去饱和**：截主面板前必须 `NSRunningApplication.activate`，
+  否则量到的是灰的强调色，对比度全错。
+* **`screencapture -l` 的阴影边距随窗口状态变化**：key 窗口与 inactive 窗口的
+  阴影大小不同，同一张图上算出的边距不一样，必须按 CGWindowList 的窗口尺寸反推。
+* **合成点击打不开菜单栏图标**：`CGEvent` 拼出来的点击送不到状态项按钮，
+  `System Events` 的 `click at` 也不行（它能点应用内的按钮，但点不到状态项）。
+  最后用一个**临时启动钩子**把弹窗拉起来量完就删（删完 grep 验证）。
+* **菜单栏状态项在 AX 里查不到**：应用自己的 AX 树只有应用菜单，
+  系统级 AX 树在这台机器上没有权限，`System Events` 也只列得到部分进程。
+  别在这条路上继续耗。
+
+## 复现
+
+```bash
+# 颜色测量（截图 = screencapture -l <windowID>）
+python3 design/ui/measure_button_colors.py shot.png:700x552   # 主窗口详情页
+
